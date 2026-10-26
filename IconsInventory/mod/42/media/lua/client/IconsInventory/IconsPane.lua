@@ -31,6 +31,7 @@ end
 ---@alias IconsInventory_IconsPane_MouseDown { x: number, y: number, ctrl: boolean, shift: boolean, dragStartTime: integer, focused?: IconsInventory_IconsPane_CellDown }
 
 ---@class IconsInventory_IconsPane: ISPanel
+---@field player IsoPlayer
 ---@field parent ISInventoryPage
 ---@field native ISInventoryPane
 ---@field grid IconsInventory_GridLayout<IconsInventory_Cell>
@@ -39,6 +40,7 @@ end
 ---@field expanded table<string, boolean>
 ---@field pool IconsInventory_CellPool
 ---@field isMouseAllowed boolean
+---@field joypadMode boolean
 ---@field beingSelected table<IconsInventory_Cell, boolean>
 ---@field mouseDown? IconsInventory_IconsPane_MouseDown
 ---@field dragSelectionBox? IconsInventory_DragSelectionBox
@@ -47,6 +49,7 @@ end
 ---@field overscrollTime integer
 ---@field smartDragPullRemaining integer
 ---@field modsHeaderHeight number
+---@field logicalYScroll number
 ---@field _refreshedAt integer
 ---@field _selectedBeforeDrag? table<IconsInventory_Cell, true>
 ---@field _scrollBottom? true
@@ -66,8 +69,8 @@ end
 function IconsPane.new(emptyPage, native)
     mod.init()
     local self = setmetatable(ISPanel:new(0, emptyPage:titleBarHeight(), 1, 1), IconsPane) ---@cast self -ISPanel
-    local player = getSpecificPlayer(emptyPage.player)
 
+    self.player = getSpecificPlayer(emptyPage.player)
     self.parent = emptyPage
     self.native = native
     self.anchorBottom = true
@@ -77,8 +80,9 @@ function IconsPane.new(emptyPage, native)
 
     self.grid = GridLayout.new()
     self.expanded = {}
-    self.pool = CellPool.new(player)
-    self.isMouseAllowed = getNumActivePlayers() == 1 or player:getJoypadBind() < 0
+    self.pool = CellPool.new(self.player)
+    self.isMouseAllowed = getNumActivePlayers() == 1 or self.player:getJoypadBind() < 0
+    self.joypadMode = self.player:getJoypadBind() >= 0
     self.beingSelected = {}
     self.overscrollTime = 0
     self.modsHeaderHeight = 0
@@ -87,7 +91,7 @@ function IconsPane.new(emptyPage, native)
     native.itemSortFunc = native.itemSortFunc or ISInventoryPane.itemSortByCatInc
 
     if self.isMouseAllowed then
-        Onboarding.showIfShould(player)
+        Onboarding.showIfShould(self.player)
     end
 
     return self
@@ -176,7 +180,7 @@ function IconsPane:refresh()
 
     local maxWidth = self.width - 2 * IconsPane.minXPadding
     local gridWidth = math.floor(maxWidth / Cell.size)
-    if getSpecificPlayer(self.native.player):getJoypadBind() ~= -1 then
+    if self.player:getJoypadBind() ~= -1 then
         gridWidth = math.min(mod.option.maxJoypadColumns:getValue(), gridWidth) ---@cast gridWidth integer
     end
 
@@ -198,8 +202,7 @@ function IconsPane:refresh()
             end
         end
     end
-    -- NB: doController check if current pane is *active*
-    if self.native.doController and not self.focusedCell then
+    if self.joypadMode and not self.focusedCell then
         self:setFocusedCell(self.grid:getCellAt(1, 1))
     end
 
@@ -216,6 +219,8 @@ function IconsPane:refresh()
         self:setYScroll(self:getScrollAreaHeight() - self:getScrollHeight())
         self._scrollBottom = nil
     end
+
+    self.logicalYScroll = self:getYScroll()
 
     self._refreshedAt = getTimestampMs()
 end
@@ -284,7 +289,7 @@ function IconsPane:renderBase()
 
         for _, cell in ipairs(group) do
             if not (cell:isSelected() and isDragging) then
-                cell:renderAt(self:layoutCell(cell))
+                cell:renderAt(cell:getPaneX(), cell:getPaneY())
             end
         end
 
@@ -322,24 +327,16 @@ function IconsPane:renderDragged()
             if remaining == 0 then self.smartDragPullRemaining = nil end
         end
 
-        local gridX, gridY = self:layoutCell(cell)
         local targetX = centerX - (i - #draggedCells / 2) * dragStackPad
         local targetY = centerY + (i - #draggedCells / 2) * dragStackPad
 
         local progress = 1 - remaining
         cell:renderAt(
-            gridX * remaining + targetX * progress,
-            gridY * remaining + targetY * progress
+            cell:getPaneX() * remaining + targetX * progress,
+            cell:getPaneY() * remaining + targetY * progress
         )
     end
     self:resumeStencil()
-end
-
----@param cell IconsInventory_Cell
-function IconsPane:layoutCell(cell)
-    local x = self.grid.x + (cell.layoutCol - 1) * Cell.size
-    local y = self.grid.y + (cell.layoutRow - 1) * Cell.size + (cell.layoutGroup - 1) * self.grid.groupSpace
-    return x, y
 end
 
 ---@return IconsInventory_Cell?, integer, integer
@@ -422,7 +419,7 @@ function IconsPane:update()
     if not self.native then return end -- May happen on connecting gamepad
 
     -- Mouse up events can be missed (out-of-mod errors) - Properly fall back
-    if self.isMouseAllowed and not self.native.doController and not isMouseButtonDown(0) then
+    if self.isMouseAllowed and not self.joypadMode and not isMouseButtonDown(0) then
         self:cleanMouseLeft()
     end
 
@@ -512,6 +509,10 @@ function IconsPane:prerender()
     self:renderBase()
     if self.dragSelectionBox then self.dragSelectionBox:render() end
     self:clearStencilRect()
+
+    if self.joypadMode then
+        self:scrollContainJoypadSelection()
+    end
 
     self:updateSmoothScrolling()
 end
@@ -652,6 +653,7 @@ function IconsPane:handleQuickSend(cell)
 end
 
 function IconsPane:onMouseMove()
+    self.joypadMode = false
     self.native.mouseOverOption = 0
 
     if self.isMouseAllowed then
@@ -664,13 +666,15 @@ function IconsPane:onMouseMove()
 end
 
 function IconsPane:onMouseMoveOutside(dx, dy)
+    self.joypadMode = self.player:getJoypadBind() >= 0
+
     if self.startHoverTime then
         self.startHoverTime = nil
         self._dirty = true
     end
 
     if self.isMouseAllowed then
-        if not self.native.doController then
+        if not self.joypadMode then
             self:setFocusedCell(nil)
         end
 
@@ -845,20 +849,19 @@ function IconsPane:onMouseWheel(del)
     if self.parent.isCollapsed then return false end
     if self.parent:isCycleContainerKeyDown() then return false end
 
-    local yScroll = self:getYScroll()
+    -- Reminder: scroll value is negative or null in PZ UI
+    local prevYScroll = self.logicalYScroll
     local yScrollLimit = math.min(0, self:getScrollAreaHeight() - self:getScrollHeight())
-    local yScrollTarget = math.max(yScrollLimit, math.min(0, yScroll - (del * Cell.size)))
 
-    if yScrollTarget ~= yScroll then
-        if not self.smoothScrollTargetY then self.smoothScrollY = yScroll end
-        self.smoothScrollTargetY = yScroll - (del * Cell.size)
+    self:scrollTo(prevYScroll - (del * Cell.size))
 
+    if self.logicalYScroll ~= prevYScroll then
         -- Just reached top or bottom
-        if yScrollTarget == 0 or yScrollTarget == yScrollLimit then
+        if self.logicalYScroll == 0 or self.logicalYScroll == yScrollLimit then
             self.overscrollTime = getTimeInMillis()
         end
     elseif mod.option.enableSmartScroll:getValue()
-        and (del < 0 and yScroll == 0 or del > 0 and yScrollLimit == yScroll)
+        and (del < 0 and prevYScroll == 0 or del > 0 and yScrollLimit == prevYScroll)
     then -- Top or bottom overscroll
         local time = getTimeInMillis()
         if time - self.overscrollTime > 300 then
@@ -876,25 +879,44 @@ function IconsPane:onMouseWheel(del)
     return true
 end
 
+---@param y number
+function IconsPane:scrollTo(y)
+    local yScrollLimit = math.min(0, self:getScrollAreaHeight() - self:getScrollHeight())
+    self.logicalYScroll = math.max(yScrollLimit, math.min(0, y))
+end
+
 -- Copy/Pastadapted from ISInventoryPane
 function IconsPane:updateSmoothScrolling()
-    if not self.smoothScrollTargetY or #self.native.items == 0 then return end
-    local dy = self.smoothScrollTargetY - self.smoothScrollY
+    local yScroll = self:getYScroll()
+    local dy = self.logicalYScroll - yScroll
+    if dy == 0 or #self.native.items == 0 then return end
+
     local maxYScroll = self:getScrollHeight() - self:getScrollAreaHeight()
     local frameRateFrac = UIManager.getMillisSinceLastRender() / 33.3
-    local targetY = self.smoothScrollY + dy * math.min(0.5, 0.5 * frameRateFrac)
+    local targetY = yScroll + dy * math.min(0.5, 0.5 * frameRateFrac)
     if frameRateFrac > 1 then
-        targetY = self.smoothScrollY + dy * math.min(1.0, math.min(0.5, 0.5 * frameRateFrac) * frameRateFrac)
+        targetY = yScroll + dy * math.min(1.0, math.min(0.5, 0.5 * frameRateFrac) * frameRateFrac)
     end
     if targetY > 0 then targetY = 0 end
     if targetY < -maxYScroll then targetY = -maxYScroll end
-    if math.abs(targetY - self.smoothScrollY) > 0.1 then
+    if math.abs(targetY - yScroll) > 0.1 then
         self:setYScroll(targetY)
-        self.smoothScrollY = targetY
     else
-        self:setYScroll(self.smoothScrollTargetY)
-        self.smoothScrollTargetY = nil
-        self.smoothScrollY = nil
+        self:setYScroll(self.logicalYScroll)
+    end
+end
+
+function IconsPane:scrollContainJoypadSelection()
+    if self.focusedCell then
+        local y = self.focusedCell:getPaneY()
+        local minVisualY = IconsPane.yPadding
+        local maxVisualY = self:getScrollAreaHeight() - IconsPane.yPadding - Cell.size
+
+        if y + self.logicalYScroll < minVisualY then
+            self:scrollTo(-(y - minVisualY))
+        elseif y + self.logicalYScroll > maxVisualY then
+            self:scrollTo(-(y - maxVisualY))
+        end
     end
 end
 

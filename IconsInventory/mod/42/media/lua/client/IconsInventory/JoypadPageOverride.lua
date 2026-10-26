@@ -66,6 +66,7 @@ function Override:onJoypadDirRight()
         focusTheOtherPage(self)
         self._IconsInventory_pressedBumper = nil
     elseif pane:isVisible() then
+        pane.joypadMode = true
         local row, col = 1, 1 -- Find first leftmost cell if any
         if pane.focusedCell then
             row, col = pane.focusedCell.layoutRow, pane.focusedCell.layoutCol
@@ -93,6 +94,7 @@ function Override:onJoypadDirLeft()
         focusTheOtherPage(self)
         self._IconsInventory_pressedBumper = nil
     elseif pane:isVisible() then
+        pane.joypadMode = true
         local row, col = 1, -1 -- Find first rightmost cell if any
         if pane.focusedCell then
             row, col = pane.focusedCell.layoutRow, pane.focusedCell.layoutCol
@@ -127,6 +129,7 @@ function Override:onJoypadDirDown(joypadData)
 
     if not (isJoypadLBPressed(joypad) or isJoypadRBPressed(joypad)) then
         if pane:isVisible() then
+            pane.joypadMode = true
             local nextCell
 
             if pane.focusedCell then
@@ -164,6 +167,7 @@ function Override:onJoypadDirUp(joypadData)
 
     if not (isJoypadLBPressed(joypad) or isJoypadRBPressed(joypad)) then
         if pane:isVisible() then
+            pane.joypadMode = true
             local nextCell
 
             if pane.focusedCell then
@@ -199,10 +203,8 @@ function Override:onJoypadDown(button)
     elseif isInteractAction(button) and pane.focusedCell and pane:isVisible() then
         IconsPane.stubContextMenuXY(
             function()
-                local x = pane:getAbsoluteX() + pane.grid.x
-                    + (pane.focusedCell.layoutCol - 1) * Cell.size
-                local y = pane:getAbsoluteY() + pane.grid.y + pane.native:getYScroll()
-                    + pane.focusedCell.layoutRow * Cell.size
+                local x = pane:getAbsoluteX() + pane.focusedCell:getPaneX()
+                local y = pane:getAbsoluteY() + pane.native:getYScroll() + pane.focusedCell:getPaneY()
                 return x, y
             end,
             vanilla.onJoypadDown, self, button

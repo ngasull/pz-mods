@@ -152,7 +152,7 @@ function Cell:renderBackground()
         self.pane:drawRect(self.x, self.y, cellSize - 1, cellSize - 1, 0.2, r, g, b)
         self.pane:drawRectBorder(self.x, self.y, cellSize, cellSize, 0.1, r, g, b)
     elseif self:isFocused() and heat == 1 and not self:isCleanUIHighlighted() then
-        local r, g, b = unpack(native.doController and Cell.color.controllerFocus or Cell.color.focus)
+        local r, g, b = unpack(self.pane.joypadMode and Cell.color.controllerFocus or Cell.color.focus)
         self.pane:drawRect(self.x, self.y, cellSize, cellSize, 0.2, r, g, b)
     elseif native.highlightItem and native.highlightItem == item:getType() then
         if not native.blinkAlpha then native.blinkAlpha = 0.5; end
@@ -183,7 +183,7 @@ function Cell:renderBackground()
         drewColoredBg = true
     end
 
-    if native.doController and self:isFocused() then
+    if self.pane.joypadMode and self:isFocused() then
         self.pane:drawRectBorder(self.x, self.y, cellSize, cellSize, 0.2, 1, 1, 1)
     end
 

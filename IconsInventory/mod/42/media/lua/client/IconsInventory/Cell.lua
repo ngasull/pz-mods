@@ -60,7 +60,6 @@ function Cell:init(pane, index, stack, category)
     self.layoutGroup = 0
     self.layoutRow = 0
     self.layoutCol = 0
-    self.layoutAbsRow = 0
 end
 
 function Cell:getStackSize()
@@ -152,6 +151,14 @@ function Cell:setSelected(isSelected)
             end
         end
     end
+end
+
+function Cell:getPaneX()
+    return self.pane.grid.x + (self.layoutCol - 1) * Cell.size
+end
+
+function Cell:getPaneY()
+    return self.pane.grid.y + (self.layoutRow - 1) * Cell.size + (self.layoutGroup - 1) * self.pane.grid.groupSpace
 end
 
 function Cell:isQueuedForTransfer()
