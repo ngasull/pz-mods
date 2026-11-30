@@ -852,7 +852,7 @@ function IconsPane:onMouseWheel(del)
     local prevYScroll = self.logicalYScroll
     local yScrollLimit = math.min(0, self:getScrollAreaHeight() - self:getScrollHeight())
 
-    self:scrollTo(prevYScroll - (del * Cell.size))
+    self:setYScroll(prevYScroll - (del * Cell.size))
 
     if self.logicalYScroll ~= prevYScroll then
         -- Just reached top or bottom
@@ -879,7 +879,7 @@ function IconsPane:onMouseWheel(del)
 end
 
 ---@param y number
-function IconsPane:scrollTo(y)
+function IconsPane:setYScroll(y)
     local yScrollLimit = math.min(0, self:getScrollAreaHeight() - self:getScrollHeight())
     self.logicalYScroll = math.max(yScrollLimit, math.min(0, y))
 end
@@ -887,22 +887,26 @@ end
 -- Copy/Pastadapted from ISInventoryPane
 function IconsPane:updateSmoothScrolling()
     local yScroll = self:getYScroll()
-    local dy = self.logicalYScroll - yScroll
+    local maxYScroll = self:getScrollHeight() - self:getScrollAreaHeight()
+    local targetYScroll = math.min(0, math.max(-maxYScroll, self.logicalYScroll))
+
+    local dy = targetYScroll - yScroll
     if dy == 0 or #self.native.items == 0 then return end
 
-    local maxYScroll = self:getScrollHeight() - self:getScrollAreaHeight()
     local frameRateFrac = UIManager.getMillisSinceLastRender() / 33.3
-    local targetY = yScroll + dy * math.min(0.5, 0.5 * frameRateFrac)
+    local curY
     if frameRateFrac > 1 then
-        targetY = yScroll + dy * math.min(1.0, math.min(0.5, 0.5 * frameRateFrac) * frameRateFrac)
-    end
-    if targetY > 0 then targetY = 0 end
-    if targetY < -maxYScroll then targetY = -maxYScroll end
-    if math.abs(targetY - yScroll) > 0.1 then
-        self:setYScroll(targetY)
+        curY = yScroll + dy * math.min(1.0, math.min(1.0, frameRateFrac) * frameRateFrac)
     else
-        self:setYScroll(self.logicalYScroll)
+        curY = yScroll + dy * math.min(1.0, frameRateFrac)
     end
+    curY = math.min(0, math.max(-maxYScroll, curY))
+
+    if math.abs(targetYScroll - yScroll) < 0.1 then
+        curY = targetYScroll
+    end
+
+    ISPanel.setYScroll(self, curY)
 end
 
 function IconsPane:scrollContainJoypadSelection()
@@ -912,9 +916,9 @@ function IconsPane:scrollContainJoypadSelection()
         local maxVisualY = self:getScrollAreaHeight() - IconsPane.yPadding - Cell.size
 
         if y + self.logicalYScroll < minVisualY then
-            self:scrollTo(-(y - minVisualY))
+            self:setYScroll(-(y - minVisualY))
         elseif y + self.logicalYScroll > maxVisualY then
-            self:scrollTo(-(y - maxVisualY))
+            self:setYScroll(-(y - maxVisualY))
         end
     end
 end
