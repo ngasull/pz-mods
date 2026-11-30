@@ -1,0 +1,2 @@
+fix: ensure to skip cell renders when not necessary (optimization)
+fix: scroll by scrollbar dragging
