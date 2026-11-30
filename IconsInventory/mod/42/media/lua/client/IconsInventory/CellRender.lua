@@ -104,7 +104,14 @@ function Cell:renderAt(x, y)
     self.x = x
     self.y = y
     self.padSubIcon = subPadding
-    self:render()
+
+    -- Skip if not in visible scroll area (reminder: yScroll is negative)
+    local yScroll, scrollAreaHeight = self.pane:getYScroll(), self.pane:getScrollAreaHeight()
+    local isOutsideVisibleVScroll = self.y + Cell.size < -yScroll or self.y > scrollAreaHeight - yScroll
+
+    if not isOutsideVisibleVScroll then
+        self:render()
+    end
 end
 
 -- Moddable rendering API

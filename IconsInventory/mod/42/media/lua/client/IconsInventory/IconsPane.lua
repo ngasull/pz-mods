@@ -278,6 +278,7 @@ function IconsPane:renderBase()
 
     for g, group in ipairs(self.grid.cells) do
         local groupHeight = IconsPane.yPadding * 2 + Cell.size * math.ceil(#group / self.grid.gridWidth)
+        yOffset = yOffset + groupHeight
 
         -- Make held items view stand out
         if #self.grid.cells > 1 and g == 1 and self.parent.onCharacter then
@@ -292,8 +293,6 @@ function IconsPane:renderBase()
                 cell:renderAt(cell:getPaneX(), cell:getPaneY())
             end
         end
-
-        yOffset = yOffset + groupHeight
 
         if #group > 0 and g < #self.grid.cells and #self.grid.cells[g + 1] > 0 then
             self:drawRect(0, yOffset - IconsPane.yPadding, self.width, 1, 0.2, 1, 1, 1)
